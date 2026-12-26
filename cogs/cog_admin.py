@@ -348,96 +348,98 @@ class NewAnnouncement(discord.ui.Modal, title="New Announcement"):
         self.add_item(self.expiration)
         self.add_item(self.announcement)
 
-        async def on_submit(self, interaction: discord.Interaction):
+    async def on_submit(self, interaction: discord.Interaction):
 
-            await interaction.response.send_message(
-                "Creating new announcement", ephemeral=True
-            )
+        await interaction.response.send_message(
+            "Creating new announcement", ephemeral=True
+        )
 
-            date_raw = self.date.value
-            expiration_raw = self.expiration.value
-            announcement_raw = self.announcement.value
+        date_raw = self.date.value
+        expiration_raw = self.expiration.value
+        announcement_raw = self.announcement.value
 
-            if validate_date(date_raw) and validate_date(expiration_raw):
+        if validate_date(date_raw) and (
+            not expiration_raw or validate_date(expiration_raw)
+        ):
 
-                date_day = date_raw[:2]
-                date_month = date_raw[3:5]
-                date_year = date_raw[6:]
+            date_day = date_raw[:2]
+            date_month = date_raw[3:5]
+            date_year = date_raw[6:]
 
-                date = date_year + "." + date_month + date_day
+            date = date_year + "." + date_month + date_day
 
-                if not expiration_raw:
-                    expiration = "None"
-                else:
-                    expiration_day = expiration_raw[:2]
-                    expiration_month = expiration_raw[3:5]
-                    expiration_year = expiration_raw[6:]
-
-                    expiration = (
-                        expiration_year + "." + expiration_month + expiration_day
-                    )
-
-                announcement = announcement_raw
-
-                json_update(
-                    self.configs["github_private_key"],
-                    "announcement",
-                    ann_date=date,
-                    ann_expiration=expiration,
-                    announcement=announcement,
-                    ann_type=self.type,
-                    ann_scope=self.scope,
-                )
-
-                await interaction.edit_original_response(
-                    content="New announcement created"
-                )
-
+            if not expiration_raw:
+                expiration = "none"
             else:
-                await interaction.followup.send(
-                    "Invalid dates\nThe dates you entered are not formatted correctly: they should be in the `dd/mm/yy` format!",
-                    ephemeral=True,
+                expiration_day = expiration_raw[:2]
+                expiration_month = expiration_raw[3:5]
+                expiration_year = expiration_raw[6:]
+
+                expiration = (
+                    expiration_year + "." + expiration_month + expiration_day
                 )
 
-        async def on_error(
-            self, interaction: discord.Interaction, error: Exception
-        ) -> None:
+            announcement = announcement_raw
+
+            json_update(
+                self.configs["github_private_key"],
+                "announcement",
+                ann_date=date,
+                ann_expiration=expiration,
+                announcement=announcement,
+                ann_type=self.type,
+                ann_scope=self.scope,
+            )
+
+            await interaction.edit_original_response(
+                content="New announcement created"
+            )
+
+        else:
             await interaction.followup.send(
-                f"Oops! Something went wrong, contact Bunz.\n{error}", ephemeral=True
+                "Invalid dates\nThe dates you entered are not formatted correctly: they should be in the `dd/mm/yy` format!",
+                ephemeral=True,
             )
 
-            channel = interaction.guild.get_channel(self.configs["commandlog_channel"])
+    async def on_error(
+        self, interaction: discord.Interaction, error: Exception
+    ) -> None:
+        await interaction.followup.send(
+            f"Oops! Something went wrong, contact Bunz.\n{error}", ephemeral=True
+        )
 
-            embed = discord.Embed(
-                title="!!ERROR!!", color=discord.Color.from_rgb(255, 0, 0)
-            )
-            embed.add_field(
-                name="User", value=f"<@{interaction.user.id}>", inline=False
-            )
-            embed.add_field(
-                name="Channel", value=f"<#{interaction.channel_id}>", inline=False
-            )
-            embed.add_field(
-                name="Command",
-                value=f"{interaction.command.qualified_name}",
-                inline=False,
-            )
-            embed.add_field(
-                name="Command mention",
-                value=f"{interaction.command.extras['mention']}",
-                inline=False,
-            )
-            embed.add_field(name="Error", value=error, inline=False)
-            traceback_str = "".join(traceback.format_tb(error.__traceback__))
-            embed.add_field(
-                name="Traceback", value=f"```fix\n{traceback_str}\n```", inline=False
-            )
+        channel = interaction.guild.get_channel(self.configs["commandlog_channel"])
 
-            await channel.send(embed=embed)
+        embed = discord.Embed(
+            title="!!ERROR!!", color=discord.Color.from_rgb(255, 0, 0)
+        )
+        embed.add_field(
+            name="User", value=f"<@{interaction.user.id}>", inline=False
+        )
+        embed.add_field(
+            name="Channel", value=f"<#{interaction.channel_id}>", inline=False
+        )
+        embed.add_field(
+            name="Command",
+            value=f"{interaction.command.qualified_name}",
+            inline=False,
+        )
+        embed.add_field(
+            name="Command mention",
+            value=f"{interaction.command.extras['mention']}",
+            inline=False,
+        )
+        embed.add_field(name="Error", value=error, inline=False)
+        traceback_str = "".join(traceback.format_tb(error.__traceback__))
+        embed.add_field(
+            name="Traceback", value=f"```fix\n{traceback_str}\n```", inline=False
+        )
 
-            _logger.error(
-                f"User: <@{interaction.user.id}>; Channel: <#{interaction.channel_id}>; Command: {interaction.command.qualified_name}; Error: {error}; Traceback: {traceback_str}"
-            )
+        await channel.send(embed=embed)
+
+        _logger.error(
+            f"User: <@{interaction.user.id}>; Channel: <#{interaction.channel_id}>; Command: {interaction.command.qualified_name}; Error: {error}; Traceback: {traceback_str}"
+        )
 
 
 class AdminCommands(commands.Cog):
