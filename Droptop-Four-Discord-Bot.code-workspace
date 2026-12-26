@@ -46,7 +46,8 @@
 			"activityBarTop.inactiveForeground": "#15202b99",
 			"commandCenter.foreground": "#e7e7e7",
 			"statusBar.debuggingBackground": "#5561f5",
-			"statusBar.debuggingForeground": "#e7e7e7"
+			"statusBar.debuggingForeground": "#e7e7e7",
+			"statusBar.inactiveBackground": "#5561f5"
 		},
 		"peacock.color": "5561f5",
 		"todo-tree.tree.showBadges": true,

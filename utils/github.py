@@ -510,7 +510,7 @@ def json_update(
 
         if ann_date is not None:
             ann_date = float(ann_date)
-        if ann_expiration is not None:
+        if ann_expiration is not None and str(ann_expiration).lower() != "none":
             ann_expiration = float(ann_expiration)
 
         if ann_scope == "Website":
