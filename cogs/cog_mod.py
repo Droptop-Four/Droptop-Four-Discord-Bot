@@ -134,13 +134,13 @@ class ModerationCommands(commands.Cog):
         current: str,
     ) -> List[app_commands.Choice[str]]:
         banned_users = []
-        async for entry in interaction.guild.bans():
+        async for entry in interaction.guild.bans(limit=None):
             banned_users.append(entry.user.name)
         return [
             app_commands.Choice(name=item, value=item)
             for item in banned_users
             if current.lower() in item.lower()
-        ]
+        ][:25]
 
     @app_commands.command(name="unban")
     @app_commands.describe(
@@ -157,26 +157,30 @@ class ModerationCommands(commands.Cog):
     ):
         """Unbans the specified member."""
 
-        async for entry in interaction.guild.bans():
+        banned_user = None
+        async for entry in interaction.guild.bans(limit=None):
             if member.lower() == entry.user.name.lower():
-                banned_user = entry.user.id
-                banned_user = await self.bot.fetch_user(int(banned_user))
-                await interaction.guild.unban(banned_user, reason=reason)
-                log_channel = interaction.guild.get_channel(
-                    self.bot.configs["moderationlog_channel"]
-                )
-                embed = discord.Embed(
-                    title="Member unbanned",
-                    description=f"{interaction.user.mention} unbanned {banned_user.mention}",
-                    color=discord.Colour.from_rgb(213, 39, 62),
-                )
-                embed.add_field(name="Reason", value=reason)
-                await log_channel.send(embed=embed)
-                await interaction.response.send_message(
-                    f"{banned_user.mention} successfully unbanned.", ephemeral=True
-                )
-            else:
-                await interaction.response.send_message(f"{member} is not banned.")
+                banned_user = entry.user
+                break
+
+        if banned_user is None:
+            await interaction.response.send_message(f"{member} is not banned.")
+            return
+
+        await interaction.guild.unban(banned_user, reason=reason)
+        log_channel = interaction.guild.get_channel(
+            self.bot.configs["moderationlog_channel"]
+        )
+        embed = discord.Embed(
+            title="Member unbanned",
+            description=f"{interaction.user.mention} unbanned {banned_user.mention}",
+            color=discord.Colour.from_rgb(213, 39, 62),
+        )
+        embed.add_field(name="Reason", value=reason)
+        await log_channel.send(embed=embed)
+        await interaction.response.send_message(
+            f"{banned_user.mention} successfully unbanned.", ephemeral=True
+        )
 
     @app_commands.command(name="purge")
     @app_commands.describe(
