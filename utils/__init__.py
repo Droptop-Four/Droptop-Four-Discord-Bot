@@ -56,4 +56,4 @@ from .name_validator import (
     rmskin_rename,
 )
 from .time_utils import date_time, today_date, version_date
-from .version_validator import version_validator
+from .version_validator import is_legacy_version, release_type, version_validator

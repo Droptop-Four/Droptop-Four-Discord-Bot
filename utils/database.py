@@ -156,13 +156,14 @@ async def db_get_version(db_client):
         return False, e
 
 
-async def db_new_version(db_client, versiontuple):
+async def db_new_version(db_client, versiontuple, entries):
     """
     Updates the version of Droptop
 
     Args:
         db_client (AsyncMongoClient): The db client
         versiontuple (tuple): The new version of Droptop
+        entries (list): The version entries to update [base, legacy, beta]
 
     Returns:
         status (int): The status code of the request
@@ -176,10 +177,11 @@ async def db_new_version(db_client, versiontuple):
             {"title": "version"},
             {
                 "$set": {
-                    "base": {
+                    entry: {
                         "version": versiontuple[0],
                         "miniversion": versiontuple[1],
                     }
+                    for entry in entries
                 }
             },
         )

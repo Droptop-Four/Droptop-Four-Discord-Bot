@@ -3,7 +3,7 @@ Project name: Droptop Four Discord Bot
 Discord: https://discord.gg/hQGDm4F5Ef
 Author: Bunz (bunz#3066)
 Date created: 21/10/2022
-Bot Version: 4.3
+Bot Version: 4.4
 Python Version: 3.13
 Cogs: 5
 """
