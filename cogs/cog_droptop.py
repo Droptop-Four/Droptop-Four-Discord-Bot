@@ -891,9 +891,9 @@ class DroptopCommands(commands.Cog):
         authorised_members = []
 
         if authorised_member_1:
-            authorised_members.append(authorised_member_1.id)
+            authorised_members.append(str(authorised_member_1.id))
         if authorised_member_2:
-            authorised_members.append(authorised_member_2.id)
+            authorised_members.append(str(authorised_member_2.id))
 
         if image_preview:
             if image_preview.filename.lower().endswith((".jpg", ".jpeg", ".png")):
@@ -912,7 +912,16 @@ class DroptopCommands(commands.Cog):
             self.bot.db_client, "app", name_author=community_app
         )
 
-        if success and app:
+        if (
+            success
+            and app
+            and str(interaction.user.id) not in app["authorised_members"]
+        ):
+            await interaction.response.send_message(
+                f"You aren't authorised to modify or delete **{community_app}**.\nAsk the author to add you to the authorised members with the `/community_app edit` command.",
+                ephemeral=True,
+            )
+        elif success and app:
             await interaction.response.send_modal(
                 EditAppRelease(
                     self.bot.db_client,
@@ -949,6 +958,27 @@ class DroptopCommands(commands.Cog):
     ):
         """Deletes a Community App Release."""
 
+        success, app = await db_get_creation(
+            self.bot.db_client, "app", name_author=community_app
+        )
+        if not success:
+            await interaction.response.send_message(
+                f"An error occurred while trying to get the information of the {community_app} community app.",
+                ephemeral=True,
+            )
+            return
+        if not app:
+            await interaction.response.send_message(
+                f"The {community_app} community app doesn't exists.", ephemeral=True
+            )
+            return
+        if str(interaction.user.id) not in app["authorised_members"]:
+            await interaction.response.send_message(
+                f"You aren't authorised to modify or delete **{community_app}**.\nAsk the author to add you to the authorised members with the `/community_app edit` command.",
+                ephemeral=True,
+            )
+            return
+
         delete_release_channel = True
         view = ConfirmDeletion(community_app)
         await interaction.response.send_message(
@@ -962,27 +992,12 @@ class DroptopCommands(commands.Cog):
                 "You took to long to reply, and the command expired.", ephemeral=True
             )
         elif view.value:
-            success, app = await db_get_creation(
-                self.bot.db_client, "app", name_author=community_app
-            )
-            if success and app:
-                uuid = app["uuid"]
-            elif success and not app:
-                await interaction.followup.send(
-                    f"The {community_app} community app doesn't exists.", ephemeral=True
-                )
-            else:
-                await interaction.followup.send(
-                    f"An error occurred while trying to get the information of the {community_app} community app.",
-                    ephemeral=True,
-                )
-
             # json_delete(self.bot.configs["github_private_key"], "app", uuid)
             rmskin_delete(self.bot.configs["github_private_key"], "app", community_app)
             image_delete(self.bot.configs["github_private_key"], "app", community_app)
 
             # TODO: make db_delete_creation with name_author too since it's unique as uuid
-            await db_delete_creation(self.bot.db_client, "app", uuid)
+            await db_delete_creation(self.bot.db_client, "app", app["uuid"])
 
             if delete_release_channel == "True":
                 channel = self.bot.get_channel(self.bot.configs["appreleases_channel"])
@@ -1286,9 +1301,9 @@ class DroptopCommands(commands.Cog):
         authorised_members = []
 
         if authorised_member_1:
-            authorised_members.append(authorised_member_1.id)
+            authorised_members.append(str(authorised_member_1.id))
         if authorised_member_2:
-            authorised_members.append(authorised_member_2.id)
+            authorised_members.append(str(authorised_member_2.id))
 
         if image_preview:
             if image_preview.filename.lower().endswith((".jpg", ".jpeg", ".png")):
@@ -1306,7 +1321,16 @@ class DroptopCommands(commands.Cog):
         success, theme = await db_get_creation(
             self.bot.db_client, "theme", name_author=community_theme
         )
-        if success and theme:
+        if (
+            success
+            and theme
+            and str(interaction.user.id) not in theme["authorised_members"]
+        ):
+            await interaction.response.send_message(
+                f"You aren't authorised to modify or delete **{community_theme}**.\nAsk the author to add you to the authorised members with the `/community_theme edit` command.",
+                ephemeral=True,
+            )
+        elif success and theme:
             await interaction.response.send_modal(
                 EditThemeRelease(
                     self.bot.db_client,
@@ -1343,6 +1367,27 @@ class DroptopCommands(commands.Cog):
     ):
         """Deletes a Community Theme Release."""
 
+        success, theme = await db_get_creation(
+            self.bot.db_client, "theme", name_author=community_theme
+        )
+        if not success:
+            await interaction.response.send_message(
+                f"An error occurred while trying to get the information of the {community_theme} community theme.",
+                ephemeral=True,
+            )
+            return
+        if not theme:
+            await interaction.response.send_message(
+                f"The {community_theme} community theme doesn't exists.", ephemeral=True
+            )
+            return
+        if str(interaction.user.id) not in theme["authorised_members"]:
+            await interaction.response.send_message(
+                f"You aren't authorised to modify or delete **{community_theme}**.\nAsk the author to add you to the authorised members with the `/community_theme edit` command.",
+                ephemeral=True,
+            )
+            return
+
         delete_release_channel = True
         view = ConfirmDeletion(community_theme)
         await interaction.response.send_message(
@@ -1356,22 +1401,6 @@ class DroptopCommands(commands.Cog):
                 "You took to long to reply, and the command expired.", ephemeral=True
             )
         elif view.value:
-            success, theme = await db_get_creation(
-                self.bot.db_client, "theme", name_author=community_theme
-            )
-            if success and theme:
-                uuid = theme["uuid"]
-            elif success and not theme:
-                await interaction.followup.send(
-                    f"The {community_theme} community theme doesn't exists.",
-                    ephemeral=True,
-                )
-            else:
-                await interaction.followup.send(
-                    f"An error occurred while trying to get the information of the {community_theme} community theme.",
-                    ephemeral=True,
-                )
-
             # json_delete(self.bot.configs["github_private_key"], "theme", uuid)
             rmskin_delete(
                 self.bot.configs["github_private_key"], "theme", community_theme
@@ -1381,7 +1410,7 @@ class DroptopCommands(commands.Cog):
             )
 
             # TODO: make db_delete_creation with name_author too since it's unique as uuid
-            await db_delete_creation(self.bot.db_client, "theme", uuid)
+            await db_delete_creation(self.bot.db_client, "theme", theme["uuid"])
 
             if delete_release_channel == "True":
                 channel = self.bot.get_channel(
