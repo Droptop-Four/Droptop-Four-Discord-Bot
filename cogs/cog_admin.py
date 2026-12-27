@@ -12,7 +12,9 @@ from utils import (
     db_get_version,
     db_new_version,
     edit_release,
+    is_legacy_version,
     json_update,
+    release_type,
     validate_date,
     version_validator,
 )
@@ -33,7 +35,7 @@ class NewVersion(discord.ui.Modal, title="New Version"):
 
         self.miniversion = discord.ui.TextInput(
             label="Mini Version",
-            placeholder="Use only numbers. ex '58'",
+            placeholder="Two digits. '00' = stable, '01' and up = beta",
         )
 
         self.features = discord.ui.TextInput(
@@ -92,10 +94,52 @@ class NewVersion(discord.ui.Modal, title="New Version"):
         if version_validator(self.version.value):
             versiontuple = (self.version.value, self.miniversion.value)
 
+            if not (self.miniversion.value.isdigit() and len(versiontuple[1]) == 2):
+                await interaction.response.send_message(
+                    f"Mini version `{self.miniversion.value}` is not acceptable, use two digits",
+                    ephemeral=True,
+                )
+                return
+
+            type = release_type(*versiontuple)
+
+            if type == "beta":
+                package = "Droptop_Beta_Update.rmskin"
+                annchannel = interaction.guild.get_channel(
+                    self.configs.get("beta_announcements_channel")
+                )
+                if not annchannel:
+                    await interaction.response.send_message(
+                        "The beta announcements channel was not found, check `beta_announcements_channel` in the configs",
+                        ephemeral=True,
+                    )
+                    return
+            else:
+                package = "Droptop_Update.rmskin"
+
             await interaction.response.send_message(
-                f"Version {self.version.value} of droptop is being released",
+                f"Version {self.version.value}.{self.miniversion.value} of droptop is being released",
                 ephemeral=True,
             )
+
+            entries = ["base"] if type == "main" else [type]
+            if type == "legacy":
+                # Old clients and the website only read the main version, so the
+                # 4.5 line stays there too until a 4.500 release takes its place
+                success, current = await db_get_version(self.db_client)
+                if not success:
+                    await interaction.edit_original_response(
+                        content="Failed to read the current version, nothing was released"
+                    )
+                    return
+                if is_legacy_version(current["version"]):
+                    entries.append("base")
+
+            if not await db_new_version(self.db_client, versiontuple, entries):
+                await interaction.edit_original_response(
+                    content="Failed to update the version, nothing was released"
+                )
+                return
 
             features = []
             if self.features.value != "":
@@ -110,39 +154,36 @@ class NewVersion(discord.ui.Modal, title="New Version"):
                 for r in self.bugfixes.value.split("\n"):
                     bugfixes.append(r.replace("- ", ""))
 
-            updated_version_json = json_update(
-                self.configs["github_private_key"], "version", version=versiontuple
-            )
+            if "base" in entries:
+                json_update(
+                    self.configs["github_private_key"], "version", version=versiontuple
+                )
 
-            await db_new_version(
-                self.db_client,
-                versiontuple,
-            )
+            if type != "beta":
+                json_update(
+                    self.configs["github_private_key"],
+                    "changelog",
+                    version=versiontuple,
+                    cl_features=features,
+                    cl_modifications=modifications,
+                    cl_bugfixes=bugfixes,
+                )
 
-            updated_changelog_json = json_update(
-                self.configs["github_private_key"],
-                "changelog",
-                version=versiontuple,
-                cl_features=features,
-                cl_modifications=modifications,
-                cl_bugfixes=bugfixes,
-            )
-
-            await db_add_to_changelog(
-                self.db_client, versiontuple, features, modifications, bugfixes
-            )
+                await db_add_to_changelog(
+                    self.db_client, versiontuple, features, modifications, bugfixes
+                )
 
             view = discord.ui.View()
             style = discord.ButtonStyle.url
             download_button = discord.ui.Button(
                 style=style,
                 label="Download",
-                url=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/Droptop_Update.rmskin",
+                url=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/{package}",
             )
             view.add_item(item=download_button)
 
             embed = discord.Embed(
-                title=f"📢 Droptop Four {self.version.value}.{self.miniversion.value}",
+                title=f"📢 Droptop Four {self.version.value}.{self.miniversion.value}{' Beta' if type == 'beta' else ''}",
                 url=f"https://github.com/Droptop-Four/Droptop-Four/releases/tag/v{self.version.value}.{self.miniversion.value}",
                 color=0x2F3136,
             )
@@ -166,7 +207,7 @@ class NewVersion(discord.ui.Modal, title="New Version"):
                 )
             embed.add_field(
                 name="<:Download:1219374850494431283> Download",
-                value=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/Droptop_Update.rmskin",
+                value=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/{package}",
                 inline=False,
             )
             embed.set_footer(
@@ -178,11 +219,17 @@ class NewVersion(discord.ui.Modal, title="New Version"):
                 ),
             )
 
-            await annchannel.send(f"New Droptop Announcement! {dtbrping.mention}")
+            if type == "beta":
+                await annchannel.send("New Droptop Beta!")
+            else:
+                await annchannel.send(f"New Droptop Announcement! {dtbrping.mention}")
             await annchannel.send(embed=embed, view=view)
             await interaction.edit_original_response(
                 content=f"Version {self.version.value}.{self.miniversion.value} of droptop was released"
             )
+
+            if type == "beta":
+                return
 
             edited = edit_release(
                 self.configs["github_private_key"],
