@@ -979,7 +979,6 @@ class DroptopCommands(commands.Cog):
             )
             return
 
-        delete_release_channel = True
         view = ConfirmDeletion(community_app)
         await interaction.response.send_message(
             f"Are you sure you want to permanently delete:\n```diff\n- {community_app}\n```\n*(This action is irreversible)*",
@@ -999,26 +998,18 @@ class DroptopCommands(commands.Cog):
             # TODO: make db_delete_creation with name_author too since it's unique as uuid
             await db_delete_creation(self.bot.db_client, "app", app["uuid"])
 
-            if delete_release_channel == "True":
-                channel = self.bot.get_channel(self.bot.configs["appreleases_channel"])
-                threads = []
-                for thread in channel.threads:
-                    threads.append(thread)
+            channel = self.bot.get_channel(self.bot.configs["appreleases_channel"])
+            threads = list(channel.threads)
+            async for thread in channel.archived_threads(limit=None):
+                threads.append(thread)
 
-                async for thread in channel.archived_threads():
-                    threads.append(thread)
-
-                if community_app in threads:
-                    await thread.delete()
-                    await interaction.followup.send(
-                        f"The {community_app} app was succesfully deleted.\nAlso the post in <#{channel.id}> was deleted",
-                        ephemeral=True,
-                    )
-                else:
-                    await interaction.followup.send(
-                        f"The {community_app} app was succesfully deleted.",
-                        ephemeral=True,
-                    )
+            post = discord.utils.get(threads, name=community_app)
+            if post:
+                await post.delete()
+                await interaction.followup.send(
+                    f"The {community_app} app was succesfully deleted.\nAlso the post in <#{channel.id}> was deleted",
+                    ephemeral=True,
+                )
             else:
                 await interaction.followup.send(
                     f"The {community_app} app was succesfully deleted.", ephemeral=True
@@ -1388,7 +1379,6 @@ class DroptopCommands(commands.Cog):
             )
             return
 
-        delete_release_channel = True
         view = ConfirmDeletion(community_theme)
         await interaction.response.send_message(
             f"Are you sure you want to permanently delete:\n```diff\n- {community_theme}\n```\n*(This action is irreversible)*",
@@ -1412,32 +1402,21 @@ class DroptopCommands(commands.Cog):
             # TODO: make db_delete_creation with name_author too since it's unique as uuid
             await db_delete_creation(self.bot.db_client, "theme", theme["uuid"])
 
-            if delete_release_channel == "True":
-                channel = self.bot.get_channel(
-                    self.bot.configs["themereleases_channel"]
+            channel = self.bot.get_channel(self.bot.configs["themereleases_channel"])
+            threads = list(channel.threads)
+            async for thread in channel.archived_threads(limit=None):
+                threads.append(thread)
+
+            post = discord.utils.get(threads, name=community_theme)
+            if post:
+                await post.delete()
+                await interaction.followup.send(
+                    f"The {community_theme} theme was succesfully deleted.\nAlso the post in <#{channel.id}> was deleted",
+                    ephemeral=True,
                 )
-                threads = []
-                for thread in channel.threads:
-                    threads.append(thread)
-
-                async for thread in channel.archived_threads():
-                    threads.append(thread)
-
-                if community_theme in threads:
-                    await thread.delete()
-                    await interaction.followup.send(
-                        f"The {community_theme} theme was succesfully deleted.\nAlso the post in <#{channel.id}> was deleted",
-                        ephemeral=True,
-                    )
-                else:
-                    await interaction.followup.send(
-                        f"The {community_theme} theme was succesfully deleted.",
-                        ephemeral=True,
-                    )
             else:
                 await interaction.followup.send(
-                    f"The {community_theme} theme was succesfully deleted.",
-                    ephemeral=True,
+                    f"The {community_theme} theme was succesfully deleted.", ephemeral=True
                 )
         else:
             pass
