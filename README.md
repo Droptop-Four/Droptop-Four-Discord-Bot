@@ -90,34 +90,13 @@
 
 ### Use the Bot
 
-- For local development, install `uv`, then create the environment and install the locked dependencies:
-
-    ```bash
-    uv sync
-    uv run python main.py
-    ```
-
-- Install Docker
-
-- Copy the [`compose.yaml`](compose.yaml) file
+- Install [`uv`](https://docs.astral.sh/uv/)
 
 - Create an `.env` file with the following configurations:
 
     ```bash
-    ENVIRONMENT = "local"  # Set to "prod" to use production variables
-    ```
-
-- Create `.env.docker.local` and `.env.docker.prod` files with the following configurations:
-
-    ```bash
-    DISCORD_TOKEN = 
-    DISCORD_ID = 
-    ```
-
-- Create `.env.local` and `.env.prod` files with the following configurations:
-
-    ```bash
     sentry_dsn = 
+    discord_token = 
 
     mongodb_id = 
     config_cluster = 
@@ -131,4 +110,9 @@
     community_themes_repo = 
     ```
 
-- Start the bot with `docker compose --env-file .env.docker.local up`
+- Install the locked dependencies and start the bot:
+
+    ```bash
+    uv sync --locked
+    uv run --no-sync python main.py
+    ```

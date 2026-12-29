@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 import github
@@ -93,9 +94,50 @@ def get_stars(private_key):
     return stars
 
 
+def add_highlights(body, sections):
+    """
+    Puts the highlights above the list of changes written by the release workflow
+
+    Args:
+        body (str): The current text of the release
+        sections (dict): The list of highlights by title, empty ones are skipped
+
+    Returns:
+        body (str): The new text of the release
+    """
+
+    # The comments are hidden on Github: they let a second run replace the highlights
+    start, end = "<!-- highlights -->", "<!-- /highlights -->"
+    body = (body or "").replace("\r\n", "\n")
+    body = re.sub(f"{start}.*?{end}\n*", "", body, flags=re.DOTALL)
+
+    # The download link stays first
+    link, changes = "", body
+    if body.startswith("# >>>"):
+        link, _, changes = body.partition("\n")
+    elif "droptopfour.com/download" not in body:
+        link = "# >>> :arrow_down: [Download Droptop](https://droptopfour.com/download) :arrow_down: <<<"
+
+    highlights = ""
+    for title, entries in sections.items():
+        entries = [entry for entry in entries if entry.strip()]
+        if entries:
+            highlights += f"\n\n## {title}\n\n" + "\n".join(
+                f"- {entry}" for entry in entries
+            )
+    if highlights:
+        if changes.strip():
+            highlights += "\n\n# All changes"
+        highlights = f"{start}\n# Highlights{highlights}\n{end}"
+
+    return "\n\n".join(
+        part for part in (link.strip(), highlights, changes.strip()) if part
+    )
+
+
 def edit_release(private_key, version, cl_features, cl_modifications, cl_bugfixes):
     """
-    Edits the specific release on Github
+    Adds the highlights to the specific release on Github
 
     Args:
         private_key (str): The authentication private_key
@@ -115,24 +157,14 @@ def edit_release(private_key, version, cl_features, cl_modifications, cl_bugfixe
 
     try:
         release = repo.get_release(f"v{mainversion}.{miniversion}")
-        message = ""
-
-        if (len(cl_features) >= 1) and (cl_features[0] != ""):
-            message += "## New features 🆕\n"
-            for feature in cl_features:
-                message += f"- {feature}\n"
-
-        if (len(cl_modifications) >= 1) and (cl_modifications[0] != ""):
-            message += "## Modifications ⚠️\n"
-            for modification in cl_modifications:
-                message += f"- {modification}\n"
-
-        if (len(cl_bugfixes) >= 1) and (cl_bugfixes[0] != ""):
-            message += "## Bug fixes 🪲\n"
-            for bugfix in cl_bugfixes:
-                message += f"- {bugfix}\n"
-
-        message += "\n\n# >>> :arrow_down: [Download Droptop](https://droptopfour.com/download) :arrow_down: <<<\n"
+        message = add_highlights(
+            release.body,
+            {
+                "New features 🆕": cl_features,
+                "Modifications ⚠️": cl_modifications,
+                "Bug fixes 🪲": cl_bugfixes,
+            },
+        )
 
         release.update_release(
             name=f"Droptop Four v{mainversion}.{miniversion}", message=message

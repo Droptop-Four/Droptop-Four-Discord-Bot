@@ -244,7 +244,7 @@ async def db_get_creation(
         if id or uuid or name:
             data = await collection.find_one(query, {"_id": False})
         else:
-            data = list(await collection.find(query, {"_id": False}))
+            data = await collection.find(query, {"_id": False}).to_list()
 
         return True, data
 

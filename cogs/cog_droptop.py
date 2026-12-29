@@ -44,11 +44,36 @@ from utils import (  # get_community_app,; get_community_theme,
 
 _logger = logging.getLogger(__name__)
 
+IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def file_types(**filters):
+    """
+    Limits the files Discord offers for the attachment options of a command.
+    Must be the first decorator. discord.py 2.7.1 has no option for file_types.
+
+    Args:
+        filters (str): The file extension of each option
+    """
+
+    def decorator(command):
+        for name, extension in filters.items():
+            param = command._params[name]
+
+            def to_dict(original=param.to_dict, extension=extension):
+                return {**original(), "file_types": [extension]}
+
+            param.to_dict = to_dict
+        return command
+
+    return decorator
+
 
 class DroptopCommands(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
+    @file_types(invoice=".pdf")
     @app_commands.command(name="get_supporter_role")
     @app_commands.describe(
         order_number="The order number",
@@ -726,6 +751,7 @@ class DroptopCommands(commands.Cog):
                     ephemeral=True,
                 )
 
+    @file_types(rmskin_package=".rmskin")
     @community_app_group.command(name="new_release")
     @app_commands.describe(rmskin_package="The package of your Community App")
     async def community_app_new_release(
@@ -872,7 +898,6 @@ class DroptopCommands(commands.Cog):
     @community_app_group.command(name="edit")
     @app_commands.describe(
         community_app="The Community App you want to edit",
-        image_preview="The image of your Community App",
         authorised_member_1="A member you want to authorise to make changes to your app",
         authorised_member_2="A member you want to authorise to make changes to your app",
     )
@@ -881,7 +906,6 @@ class DroptopCommands(commands.Cog):
         self,
         interaction: discord.Interaction,
         community_app: str,
-        image_preview: discord.Attachment = None,
         authorised_member_1: Optional[discord.Member] = None,
         authorised_member_2: Optional[discord.Member] = None,
     ):
@@ -894,19 +918,6 @@ class DroptopCommands(commands.Cog):
             authorised_members.append(str(authorised_member_1.id))
         if authorised_member_2:
             authorised_members.append(str(authorised_member_2.id))
-
-        if image_preview:
-            if image_preview.filename.lower().endswith((".jpg", ".jpeg", ".png")):
-                image_type = "jpg"
-            elif image_preview.filename.lower().endswith(".webp"):
-                image_type = "webp"
-            else:
-                await interaction.response.send_message(
-                    "No valid image was found, be sure to put a valid one.",
-                    ephemeral=True,
-                )
-        else:
-            image_type = None
 
         success, app = await db_get_creation(
             self.bot.db_client, "app", name_author=community_app
@@ -929,8 +940,6 @@ class DroptopCommands(commands.Cog):
                     community_app,
                     channel,
                     app,
-                    image_preview=image_preview,
-                    image_type=image_type,
                     authorised_members=authorised_members,
                 )
             )
@@ -995,7 +1004,6 @@ class DroptopCommands(commands.Cog):
             rmskin_delete(self.bot.configs["github_private_key"], "app", community_app)
             image_delete(self.bot.configs["github_private_key"], "app", community_app)
 
-            # TODO: make db_delete_creation with name_author too since it's unique as uuid
             await db_delete_creation(self.bot.db_client, "app", app["uuid"])
 
             channel = self.bot.get_channel(self.bot.configs["appreleases_channel"])
@@ -1126,6 +1134,7 @@ class DroptopCommands(commands.Cog):
                     ephemeral=True,
                 )
 
+    @file_types(rmskin_package=".rmskin")
     @community_theme_group.command(name="new_release")
     @app_commands.describe(
         rmskin_package="The package of your Community Theme",
@@ -1273,7 +1282,6 @@ class DroptopCommands(commands.Cog):
     @community_theme_group.command(name="edit")
     @app_commands.describe(
         community_theme="The Community Theme you want to edit",
-        image_preview="The image of your Community Theme",
         authorised_member_1="A member you want to authorise to make changes to your theme",
         authorised_member_2="A member you want to authorise to make changes to your theme",
     )
@@ -1282,7 +1290,6 @@ class DroptopCommands(commands.Cog):
         self,
         interaction: discord.Interaction,
         community_theme: str,
-        image_preview: discord.Attachment = None,
         authorised_member_1: Optional[discord.Member] = None,
         authorised_member_2: Optional[discord.Member] = None,
     ):
@@ -1295,19 +1302,6 @@ class DroptopCommands(commands.Cog):
             authorised_members.append(str(authorised_member_1.id))
         if authorised_member_2:
             authorised_members.append(str(authorised_member_2.id))
-
-        if image_preview:
-            if image_preview.filename.lower().endswith((".jpg", ".jpeg", ".png")):
-                image_type = "jpg"
-            elif image_preview.filename.lower().endswith(".webp"):
-                image_type = "webp"
-            else:
-                await interaction.response.send_message(
-                    "No image was found, be sure to put it in the right hitbox the next time.",
-                    ephemeral=True,
-                )
-        else:
-            image_type = None
 
         success, theme = await db_get_creation(
             self.bot.db_client, "theme", name_author=community_theme
@@ -1329,8 +1323,6 @@ class DroptopCommands(commands.Cog):
                     community_theme,
                     channel,
                     theme,
-                    image_preview=image_preview,
-                    image_type=image_type,
                     authorised_members=authorised_members,
                 )
             )
@@ -1399,7 +1391,6 @@ class DroptopCommands(commands.Cog):
                 self.bot.configs["github_private_key"], "theme", community_theme
             )
 
-            # TODO: make db_delete_creation with name_author too since it's unique as uuid
             await db_delete_creation(self.bot.db_client, "theme", theme["uuid"])
 
             channel = self.bot.get_channel(self.bot.configs["themereleases_channel"])
@@ -1661,7 +1652,7 @@ class NewAppRelease(discord.ui.Modal, title="New App Release"):
             for thread in self.channel.threads:
                 all_threads.append(thread)
 
-            async for thread in self.channel.archived_threads():
+            async for thread in self.channel.archived_threads(limit=None):
                 all_threads.append(thread)
 
             for thread in all_threads:
@@ -1731,6 +1722,13 @@ class NewAppRelease(discord.ui.Modal, title="New App Release"):
         )
 
 
+class ImageUpload(discord.ui.FileUpload):
+    """File upload that only offers images. discord.py 2.7.1 has no option for file_types."""
+
+    def to_component_dict(self):
+        return {**super().to_component_dict(), "file_types": list(IMAGE_TYPES)}
+
+
 class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
     def __init__(
         self,
@@ -1740,8 +1738,6 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
         channel,
         app,
         *,
-        image_preview=None,
-        image_type=None,
         authorised_members=None,
     ):
         super().__init__()
@@ -1750,8 +1746,6 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
         self.community_app = community_app
         self.channel = channel
         self.app = app
-        self.image_preview = image_preview
-        self.image_type = image_type
         self.authorised_members = authorised_members
 
         self.uuid = app["uuid"]
@@ -1792,35 +1786,41 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
             required=False,
         )
 
+        self.image_preview = ImageUpload(required=False, max_values=1)
+
         self.add_item(self.author)
         self.add_item(self.description)
         self.add_item(self.github_profile)
         self.add_item(self.github_repo)
+        self.add_item(
+            discord.ui.Label(
+                text="Preview Image",
+                description="JPG, PNG or WebP. Leave it empty to keep the current image.",
+                component=self.image_preview,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction):
+        image_preview = (
+            self.image_preview.values[0] if self.image_preview.values else None
+        )
+        if image_preview and not image_preview.filename.lower().endswith(IMAGE_TYPES):
+            await interaction.response.send_message(
+                "No valid image was found, be sure to put a valid one.\nNothing was changed.",
+                ephemeral=True,
+            )
+            return
+
         await interaction.response.send_message(
             "Your app is being edited... Please wait...", ephemeral=True
         )
 
-        if self.image_preview:
-            if self.image_type == "jpg":
-                image_extension = Path(self.image_preview.filename).suffix
-                image_name = self.image_url.replace(
-                    f"https://raw.githubusercontent.com/Droptop-Four/GlobalData/main/data/community_apps/img/",
-                    "",
-                )
-                image_name = image_name.replace(".webp", "")
-                image_path = Path(f"tmp/{image_name}{image_extension}")
-                await self.image_preview.save(image_path)
-                webp_path = to_webp(image_path)
-            else:
-                image_name = self.image_url.replace(
-                    f"https://raw.githubusercontent.com/Droptop-Four/GlobalData/main/data/community_apps/img/",
-                    "",
-                )
-                image_name = image_name.replace(".webp", "")
-                webp_path = Path(f"tmp/{image_name}.webp")
-                await self.image_preview.save(webp_path)
+        if image_preview:
+            image_name = self.image_url.rsplit("/", 1)[-1].removesuffix(".webp")
+            image_extension = Path(image_preview.filename).suffix.lower()
+            image_path = Path(f"tmp/{image_name}{image_extension}")
+            await image_preview.save(image_path)
+            webp_path = to_webp(image_path)
 
             image_creation = push_image(
                 self.configs["github_private_key"], "app", image_name
@@ -1863,9 +1863,9 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
             text=f"UserID: ( {interaction.user.id} ) | uuid: ( {self.uuid} )",
             icon_url=interaction.user.avatar.url if interaction.user.avatar else None,
         )
-        if self.image_preview:
-            image_file = await self.image_preview.to_file(filename="image.png")
-            embed.set_image(url="attachment://image.png")
+        if image_preview:
+            image_file = discord.File(webp_path, filename="image.webp")
+            embed.set_image(url="attachment://image.webp")
         else:
             embed.set_image(url=self.image_url)
 
@@ -1873,12 +1873,12 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
         for thread in self.channel.threads:
             threads.append(thread)
 
-        async for thread in self.channel.archived_threads():
+        async for thread in self.channel.archived_threads(limit=None):
             threads.append(thread)
 
         for thread in threads:
-            if f"{self.community_app}" in thread.name:
-                if self.image_preview:
+            if thread.name == self.community_app:
+                if image_preview:
                     await thread.send(embed=embed, file=image_file, view=view)
 
                     newembed = discord.Embed(
@@ -1898,11 +1898,9 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
                             else None
                         ),
                     )
-                    if self.image_preview:
-                        image_file = await self.image_preview.to_file(
-                            filename="image.png"
-                        )
-                        newembed.set_image(url="attachment://image.png")
+                    if image_preview:
+                        image_file = discord.File(webp_path, filename="image.webp")
+                        newembed.set_image(url="attachment://image.webp")
                     else:
                         newembed.set_image(url=self.image_url)
 
@@ -1917,7 +1915,7 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
                         await message.edit(embed=embed, view=view)
                 break
         else:
-            if self.image_preview:
+            if image_preview:
                 await self.channel.create_thread(
                     name=f"{self.community_app}",
                     embed=embed,
@@ -1928,7 +1926,7 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
                 await self.channel.create_thread(
                     name=f"{self.community_app}", embed=embed, view=view
                 )
-        if self.image_preview:
+        if image_preview:
             webp_path.unlink()
         await interaction.followup.send(
             f"You successfully edited **{self.community_app}** in <#{self.channel.id}>",
@@ -2144,7 +2142,7 @@ class NewThemeRelease(discord.ui.Modal, title="New Theme Release"):
             for thread in self.channel.threads:
                 all_threads.append(thread)
 
-            async for thread in self.channel.archived_threads():
+            async for thread in self.channel.archived_threads(limit=None):
                 all_threads.append(thread)
 
             for thread in all_threads:
@@ -2223,8 +2221,6 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
         channel,
         theme,
         *,
-        image_preview=None,
-        image_type=None,
         authorised_members=None,
     ):
         super().__init__()
@@ -2233,8 +2229,6 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
         self.community_theme = community_theme
         self.channel = channel
         self.theme = theme
-        self.image_preview = image_preview
-        self.image_type = image_type
         self.authorised_members = authorised_members
 
         self.uuid = theme["uuid"]
@@ -2275,35 +2269,41 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
             required=False,
         )
 
+        self.image_preview = ImageUpload(required=False, max_values=1)
+
         self.add_item(self.author)
         self.add_item(self.description)
         self.add_item(self.github_profile)
         self.add_item(self.github_repo)
+        self.add_item(
+            discord.ui.Label(
+                text="Preview Image",
+                description="JPG, PNG or WebP. Leave it empty to keep the current image.",
+                component=self.image_preview,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction):
+        image_preview = (
+            self.image_preview.values[0] if self.image_preview.values else None
+        )
+        if image_preview and not image_preview.filename.lower().endswith(IMAGE_TYPES):
+            await interaction.response.send_message(
+                "No valid image was found, be sure to put a valid one.\nNothing was changed.",
+                ephemeral=True,
+            )
+            return
+
         await interaction.response.send_message(
             "Your theme is being edited... Please wait...", ephemeral=True
         )
 
-        if self.image_preview:
-            if self.image_type == "jpg":
-                image_extension = Path(self.image_preview.filename).suffix
-                image_name = self.image_url.replace(
-                    "https://raw.githubusercontent.com/Droptop-Four/GlobalData/main/data/community_themes/img/",
-                    "",
-                )
-                image_name = image_name.replace(".webp", "")
-                image_path = Path(f"tmp/{image_name}{image_extension}")
-                await self.image_preview.save(image_path)
-                webp_path = to_webp(image_path)
-            else:
-                image_name = self.image_url.replace(
-                    "https://raw.githubusercontent.com/Droptop-Four/GlobalData/main/data/community_themes/img/",
-                    "",
-                )
-                image_name = image_name.replace(".webp", "")
-                webp_path = Path(f"tmp/{image_name}.webp")
-                await self.image_preview.save(webp_path)
+        if image_preview:
+            image_name = self.image_url.rsplit("/", 1)[-1].removesuffix(".webp")
+            image_extension = Path(image_preview.filename).suffix.lower()
+            image_path = Path(f"tmp/{image_name}{image_extension}")
+            await image_preview.save(image_path)
+            webp_path = to_webp(image_path)
 
             image_creation = push_image(
                 self.configs["github_private_key"], "theme", image_name
@@ -2346,9 +2346,9 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
             text=f"UserID: ( {interaction.user.id} ) | uuid: ( {self.uuid} )",
             icon_url=interaction.user.avatar.url if interaction.user.avatar else None,
         )
-        if self.image_preview:
-            image_file = await self.image_preview.to_file(filename="image.png")
-            embed.set_image(url="attachment://image.png")
+        if image_preview:
+            image_file = discord.File(webp_path, filename="image.webp")
+            embed.set_image(url="attachment://image.webp")
         else:
             embed.set_image(url=self.image_url)
 
@@ -2356,12 +2356,12 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
         for thread in self.channel.threads:
             threads.append(thread)
 
-        async for thread in self.channel.archived_threads():
+        async for thread in self.channel.archived_threads(limit=None):
             threads.append(thread)
 
         for thread in threads:
-            if f"{self.community_theme}" in thread.name:
-                if self.image_preview:
+            if thread.name == self.community_theme:
+                if image_preview:
                     await thread.send(embed=embed, file=image_file, view=view)
 
                     newembed = discord.Embed(
@@ -2381,11 +2381,9 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
                             else None
                         ),
                     )
-                    if self.image_preview:
-                        image_file = await self.image_preview.to_file(
-                            filename="image.png"
-                        )
-                        newembed.set_image(url="attachment://image.png")
+                    if image_preview:
+                        image_file = discord.File(webp_path, filename="image.webp")
+                        newembed.set_image(url="attachment://image.webp")
                     else:
                         newembed.set_image(url=self.image_url)
 
@@ -2400,7 +2398,7 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
                         await message.edit(embed=embed, view=view)
                 break
         else:
-            if self.image_preview:
+            if image_preview:
                 await self.channel.create_thread(
                     name=f"{self.community_theme}",
                     embed=embed,
@@ -2411,7 +2409,7 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
                 await self.channel.create_thread(
                     name=f"{self.community_theme}", embed=embed, view=view
                 )
-        if self.image_preview:
+        if image_preview:
             webp_path.unlink()
         await interaction.followup.send(
             f"You successfully published **{self.community_theme}** in <#{self.channel.id}>",
