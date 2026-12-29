@@ -1652,7 +1652,7 @@ class NewAppRelease(discord.ui.Modal, title="New App Release"):
             for thread in self.channel.threads:
                 all_threads.append(thread)
 
-            async for thread in self.channel.archived_threads():
+            async for thread in self.channel.archived_threads(limit=None):
                 all_threads.append(thread)
 
             for thread in all_threads:
@@ -1873,11 +1873,11 @@ class EditAppRelease(discord.ui.Modal, title="Edit App Release"):
         for thread in self.channel.threads:
             threads.append(thread)
 
-        async for thread in self.channel.archived_threads():
+        async for thread in self.channel.archived_threads(limit=None):
             threads.append(thread)
 
         for thread in threads:
-            if f"{self.community_app}" in thread.name:
+            if thread.name == self.community_app:
                 if image_preview:
                     await thread.send(embed=embed, file=image_file, view=view)
 
@@ -2142,7 +2142,7 @@ class NewThemeRelease(discord.ui.Modal, title="New Theme Release"):
             for thread in self.channel.threads:
                 all_threads.append(thread)
 
-            async for thread in self.channel.archived_threads():
+            async for thread in self.channel.archived_threads(limit=None):
                 all_threads.append(thread)
 
             for thread in all_threads:
@@ -2356,11 +2356,11 @@ class EditThemeRelease(discord.ui.Modal, title="Edit Theme Release"):
         for thread in self.channel.threads:
             threads.append(thread)
 
-        async for thread in self.channel.archived_threads():
+        async for thread in self.channel.archived_threads(limit=None):
             threads.append(thread)
 
         for thread in threads:
-            if f"{self.community_theme}" in thread.name:
+            if thread.name == self.community_theme:
                 if image_preview:
                     await thread.send(embed=embed, file=image_file, view=view)
 
