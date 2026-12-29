@@ -1,6 +1,5 @@
 import logging
 import traceback
-from typing import List
 
 import discord
 from discord import app_commands
@@ -20,6 +19,62 @@ from utils import (
 )
 
 _logger = logging.getLogger(__name__)
+
+ANNOUNCEMENT_TYPES = ("Important", "Warning", "Info")
+ANNOUNCEMENT_SCOPES = ("Website", "App", "Website & App")
+
+
+def new_version_layout(version, type, package, sections, user):
+    """
+    Builds the message that announces a new version.
+
+    Args:
+        version (str): The version with its mini version
+        type (str): The type of the release [beta, legacy, main]
+        package (str): The file name of the package to download
+        sections (dict): The text of each section by title, empty ones are skipped
+        user (discord.User): Who released the version
+
+    Returns:
+        view (discord.ui.LayoutView): The message
+    """
+
+    releases = "https://github.com/Droptop-Four/Droptop-Four/releases"
+    style = discord.ButtonStyle.url
+
+    container = discord.ui.Container(
+        discord.ui.TextDisplay(
+            f"## 📢 [Droptop Four {version}{' Beta' if type == 'beta' else ''}]({releases}/tag/v{version})"
+        ),
+        discord.ui.Separator(),
+        accent_colour=discord.Color.from_rgb(75, 215, 100),
+    )
+    for title, text in sections.items():
+        if text:
+            container.add_item(discord.ui.TextDisplay(f"### {title}\n{text}"))
+    container.add_item(
+        discord.ui.ActionRow(
+            discord.ui.Button(
+                style=style,
+                label="Download",
+                url=f"{releases}/download/v{version}/{package}",
+            ),
+            discord.ui.Button(
+                style=style,
+                label="See on GitHub",
+                url=f"{releases}/tag/v{version}",
+            ),
+        )
+    )
+    container.add_item(
+        discord.ui.TextDisplay(
+            f"-# UserID: ( {user.id} ) | sID: ( {user.display_name} )"
+        )
+    )
+
+    view = discord.ui.LayoutView()
+    view.add_item(container)
+    return view
 
 
 class NewVersion(discord.ui.Modal, title="New Version"):
@@ -41,21 +96,21 @@ class NewVersion(discord.ui.Modal, title="New Version"):
         self.features = discord.ui.TextInput(
             label="New Features",
             style=discord.TextStyle.paragraph,
-            placeholder="Type new features here...",
+            placeholder="Only the main new features, Github lists every change",
             required=False,
         )
 
         self.modifications = discord.ui.TextInput(
             label="Modifications",
             style=discord.TextStyle.paragraph,
-            placeholder="Type modifications here...",
+            placeholder="Only the main modifications, Github lists every change",
             required=False,
         )
 
         self.bugfixes = discord.ui.TextInput(
             label="Bug Fixes",
             style=discord.TextStyle.paragraph,
-            placeholder="Type bug fixes here...",
+            placeholder="Only the main bug fixes, Github lists every change",
             required=False,
         )
 
@@ -66,24 +121,6 @@ class NewVersion(discord.ui.Modal, title="New Version"):
         self.add_item(self.bugfixes)
 
     async def on_submit(self, interaction: discord.Interaction):
-        if len(self.features.value) > 1024:
-            await interaction.response.send_message(
-                "The features are too long", ephemeral=True
-            )
-            return
-
-        if len(self.modifications.value) > 1024:
-            await interaction.response.send_message(
-                "The modifications are too long", ephemeral=True
-            )
-            return
-
-        if len(self.bugfixes.value) > 1024:
-            await interaction.response.send_message(
-                "The bug fixes are too long", ephemeral=True
-            )
-            return
-
         dtbrping = discord.utils.get(
             interaction.guild.roles, id=self.configs["newversion_role"]
         )
@@ -116,6 +153,24 @@ class NewVersion(discord.ui.Modal, title="New Version"):
                     return
             else:
                 package = "Droptop_Update.rmskin"
+
+            view = new_version_layout(
+                f"{self.version.value}.{self.miniversion.value}",
+                type,
+                package,
+                {
+                    "<:New:1219373925062934689> New features": self.features.value,
+                    "<:Caution:1219373926791250000> Modifications": self.modifications.value,
+                    "<:Mosquito:1219373928867303535> Bug Fixes": self.bugfixes.value,
+                },
+                interaction.user,
+            )
+            if view.content_length() > 4000:
+                await interaction.response.send_message(
+                    f"The text is {view.content_length() - 4000} characters too long, nothing was released",
+                    ephemeral=True,
+                )
+                return
 
             await interaction.response.send_message(
                 f"Version {self.version.value}.{self.miniversion.value} of droptop is being released",
@@ -173,57 +228,14 @@ class NewVersion(discord.ui.Modal, title="New Version"):
                     self.db_client, versiontuple, features, modifications, bugfixes
                 )
 
-            view = discord.ui.View()
-            style = discord.ButtonStyle.url
-            download_button = discord.ui.Button(
-                style=style,
-                label="Download",
-                url=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/{package}",
-            )
-            view.add_item(item=download_button)
-
-            embed = discord.Embed(
-                title=f"📢 Droptop Four {self.version.value}.{self.miniversion.value}{' Beta' if type == 'beta' else ''}",
-                url=f"https://github.com/Droptop-Four/Droptop-Four/releases/tag/v{self.version.value}.{self.miniversion.value}",
-                color=0x2F3136,
-            )
-            if self.features.value:
-                embed.add_field(
-                    name="<:New:1219373925062934689> New features",
-                    value=self.features.value,
-                    inline=False,
-                )
-            if self.modifications.value:
-                embed.add_field(
-                    name="<:Caution:1219373926791250000> Modifications",
-                    value=self.modifications.value,
-                    inline=False,
-                )
-            if self.bugfixes.value:
-                embed.add_field(
-                    name="<:Mosquito:1219373928867303535> Bug Fixes",
-                    value=self.bugfixes.value,
-                    inline=False,
-                )
-            embed.add_field(
-                name="<:Download:1219374850494431283> Download",
-                value=f"https://github.com/Droptop-Four/Droptop-Four/releases/download/v{self.version.value}.{self.miniversion.value}/{package}",
-                inline=False,
-            )
-            embed.set_footer(
-                text="UserID: ( {} ) | sID: ( {} )".format(
-                    interaction.user.id, interaction.user.display_name
-                ),
-                icon_url=(
-                    interaction.user.avatar.url if interaction.user.avatar else None
-                ),
-            )
-
             if type == "beta":
                 await annchannel.send("New Droptop Beta!")
             else:
                 await annchannel.send(f"New Droptop Announcement! {dtbrping.mention}")
-            await annchannel.send(embed=embed, view=view)
+            # Unlike an embed, this layout would ping any mention typed in the form
+            await annchannel.send(
+                view=view, allowed_mentions=discord.AllowedMentions.none()
+            )
             await interaction.edit_original_response(
                 content=f"Version {self.version.value}.{self.miniversion.value} of droptop was released"
             )
@@ -287,97 +299,23 @@ class NewVersion(discord.ui.Modal, title="New Version"):
         )
 
 
-class NewPoll(discord.ui.Modal, title="New Poll"):
-
-    def __init__(self, configs, emoji_1, emoji_2):
-        super().__init__()
-        self.configs = configs
-        self.emoji_1 = emoji_1
-        self.emoji_2 = emoji_2
-
-        self.poll_title = discord.ui.TextInput(
-            label="Title",
-            placeholder="Title here...",
-        )
-
-        self.description = discord.ui.TextInput(
-            label="Description",
-            style=discord.TextStyle.paragraph,
-            placeholder="Description here...",
-            required=False,
-        )
-
-        self.add_item(self.poll_title)
-        self.add_item(self.description)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        poll_role = discord.utils.get(
-            interaction.guild.roles, id=self.configs["poll_role"]
-        )
-        await interaction.response.send_message("Sending poll...", ephemeral=True)
-        if self.description.value:
-            embed = discord.Embed(
-                title=self.poll_title.value,
-                description=self.description.value,
-                color=discord.Color.from_rgb(75, 215, 100),
-            )
-        else:
-            embed = discord.Embed(
-                title=self.poll_title.value,
-                description="",
-                color=discord.Color.from_rgb(75, 215, 100),
-            )
-        embed.set_author(
-            name=interaction.user.display_name, icon_url=interaction.user.display_avatar
-        )
-        await interaction.channel.send(f"New Poll! {poll_role.mention}")
-        embedsend = await interaction.channel.send(embed=embed)
-        await embedsend.add_reaction(self.emoji_1)
-        await embedsend.add_reaction(self.emoji_2)
-
-    async def on_error(
-        self, interaction: discord.Interaction, error: Exception
-    ) -> None:
-        await interaction.followup.send(
-            f"Oops! Something went wrong.\n{error}", ephemeral=True
-        )
-
-        channel = interaction.guild.get_channel(self.configs["commandlog_channel"])
-
-        embed = discord.Embed(
-            title="!!ERROR!!", color=discord.Color.from_rgb(255, 0, 0)
-        )
-        embed.add_field(name="User", value=f"<@{interaction.user.id}>", inline=False)
-        embed.add_field(
-            name="Channel", value=f"<#{interaction.channel_id}>", inline=False
-        )
-        embed.add_field(
-            name="Command", value=f"{interaction.command.qualified_name}", inline=False
-        )
-        embed.add_field(
-            name="Command mention",
-            value=f"{interaction.command.extras['mention']}",
-            inline=False,
-        )
-        embed.add_field(name="Error", value=error, inline=False)
-        traceback_str = "".join(traceback.format_tb(error.__traceback__))
-        embed.add_field(
-            name="Traceback", value=f"```fix\n{traceback_str}\n```", inline=False
-        )
-
-        await channel.send(embed=embed)
-
-        _logger.error(
-            f"User: <@{interaction.user.id}>; Channel: <#{interaction.channel_id}>; Command: {interaction.command.qualified_name}; Error: {error}; Traceback: {traceback_str}"
-        )
-
-
 class NewAnnouncement(discord.ui.Modal, title="New Announcement"):
-    def __init__(self, configs, type, scope):
+    def __init__(self, configs):
         super().__init__()
         self.configs = configs
-        self.type = type.lower()
-        self.scope = scope
+
+        self.type = discord.ui.RadioGroup(
+            options=[
+                discord.RadioGroupOption(label=type, value=type.lower())
+                for type in ANNOUNCEMENT_TYPES
+            ]
+        )
+
+        self.scope = discord.ui.RadioGroup(
+            options=[
+                discord.RadioGroupOption(label=scope) for scope in ANNOUNCEMENT_SCOPES
+            ]
+        )
 
         self.date = discord.ui.TextInput(
             label="Date", placeholder="dd/mm/yy", required=True
@@ -391,6 +329,8 @@ class NewAnnouncement(discord.ui.Modal, title="New Announcement"):
             label="Announcement", placeholder="Your announcement", required=True
         )
 
+        self.add_item(discord.ui.Label(text="Type", component=self.type))
+        self.add_item(discord.ui.Label(text="Scope", component=self.scope))
         self.add_item(self.date)
         self.add_item(self.expiration)
         self.add_item(self.announcement)
@@ -434,8 +374,8 @@ class NewAnnouncement(discord.ui.Modal, title="New Announcement"):
                 ann_date=date,
                 ann_expiration=expiration,
                 announcement=announcement,
-                ann_type=self.type,
-                ann_scope=self.scope,
+                ann_type=self.type.value,
+                ann_scope=self.scope.value,
             )
 
             await interaction.edit_original_response(
@@ -521,7 +461,7 @@ class AdminCommands(commands.Cog):
         channel = self.bot.get_channel(self.bot.configs["supporterstats_channel"])
         guild = self.bot.get_guild(self.bot.configs["server_id"])
         role = guild.get_role(self.bot.configs["supporter_role"])
-        members = len(role.members)
+        members = (await guild.role_member_counts()).get(role, 0)
         await channel.edit(name="💚╏Supporters: " + str(members))
 
     @app_commands.command(name="new_version")
@@ -533,62 +473,22 @@ class AdminCommands(commands.Cog):
             NewVersion(self.bot.configs, self.bot.db_client)
         )
 
-    # @app_commands.command(name="poll")
-    # @app_commands.default_permissions(manage_nicknames=True)
-    # @app_commands.describe(
-    #     emoji_1="The first emoji you want people to react with",
-    #     emoji_2="The second emoji you want people to react with",
-    # )
-    # @app_commands.guild_only()
-    # async def poll(self, interaction: discord.Interaction, emoji_1: str, emoji_2: str):
-    #     """Creates a poll"""
-
-    #     await interaction.response.send_modal(
-    #         NewPoll(self.bot.configs, emoji_1, emoji_2)
-    #     )
-
-    async def type_autocomplete(
-        self,
-        interaction: discord.Interaction,
-        current: str,
-    ) -> List[app_commands.Choice[str]]:
-        types = ["Important", "Warning", "Info"]
-        return [
-            app_commands.Choice(name=type, value=type)
-            for type in types
-            if current.lower() in type.lower()
-        ]
-
-    async def scope_autocomplete(
-        self,
-        interaction: discord.Interaction,
-        current: str,
-    ) -> List[app_commands.Choice[str]]:
-        scopes = ["Website", "App", "Website & App"]
-        return [
-            app_commands.Choice(name=scope, value=scope)
-            for scope in scopes
-            if current.lower() in scope.lower()
-        ]
-
     @app_commands.command(name="new-announcement")
-    @app_commands.describe(type="Types", scope="Scopes")
     @app_commands.guild_only()
-    @app_commands.autocomplete(type=type_autocomplete)
-    @app_commands.autocomplete(scope=scope_autocomplete)
-    async def new_announcement(
-        self, interaction: discord.Interaction, type: str, scope: str
-    ):
+    async def new_announcement(self, interaction: discord.Interaction):
         """Creates a new announcement for the website/app"""
 
-        await interaction.response.send_modal(
-            NewAnnouncement(self.bot.configs, type, scope)
-        )
+        await interaction.response.send_modal(NewAnnouncement(self.bot.configs))
 
     @app_commands.command(name="remove-announcement")
     @app_commands.describe(scope="Scopes")
     @app_commands.guild_only()
-    @app_commands.autocomplete(scope=scope_autocomplete)
+    @app_commands.choices(
+        scope=[
+            app_commands.Choice(name=scope, value=scope)
+            for scope in ANNOUNCEMENT_SCOPES
+        ]
+    )
     async def remove_announcement(self, interaction: discord.Interaction, scope: str):
         """Removes an announcement on the website/app"""
 
