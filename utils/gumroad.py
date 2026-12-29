@@ -1,4 +1,5 @@
 import logging
+import re
 
 import fitz
 import pygumroad
@@ -84,16 +85,18 @@ def analyze_invoice(token, invoice):
         name (str): The name of the buyer
     """
 
-    doc = fitz.open(invoice)
-    page = doc[0]
-    text = page.get_text("blocks", sort=False)
+    try:
+        with fitz.open(invoice) as doc:
+            text = "\n".join(page.get_text() for page in doc)
+    except fitz.FileDataError as e:
+        _logger.warning(f"The invoice can't be read: {e}")
+        return False, ""
 
-    order_number = text[13][4].strip()
+    # Found by its label, because its position changes with the invoice layout
+    order_number = re.search(r"Order number\s*:?\s*#?(\d+)", text, re.IGNORECASE)
 
-    if order_number.isnumeric():
-        exists, name = order_exists(token, int(order_number))
+    if order_number is None:
+        _logger.warning("No order number found in the invoice")
+        return False, ""
 
-    else:
-        exists, name = False, ""
-
-    return exists, name
+    return order_exists(token, int(order_number.group(1)))
