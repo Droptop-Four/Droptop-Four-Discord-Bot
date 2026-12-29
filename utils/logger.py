@@ -2,6 +2,7 @@ import logging.config
 
 import discord
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 _logger = logging.getLogger(__name__)
 
@@ -108,11 +109,19 @@ def initialize_logger(sentry_dsn):
         # Set traces_sample_rate to 1.0 to capture 100%
         # of transactions for performance monitoring.
         traces_sample_rate=1.0,
-        # Set profiles_sample_rate to 1.0 to profile 100%
-        # of sampled transactions.
-        # We recommend adjusting this value in production.
-        profiles_sample_rate=1.0,
-        enable_tracing=True,
+        # Report logged errors, without sending the whole log to Sentry.
+        integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+        # Leave out user data, message contents and variables that can hold secrets.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "database_query_data": False,
+            "url_query_params": {"mode": "off"},
+            "stack_frame_variables": {
+                "mode": "denylist",
+                "terms": ["config", "mongo", "dsn", "email", "invoice"],
+            },
+        },
     )
 
     return True
