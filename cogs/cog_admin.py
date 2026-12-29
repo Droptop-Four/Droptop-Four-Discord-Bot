@@ -199,15 +199,15 @@ class NewVersion(discord.ui.Modal, title="New Version"):
             features = []
             if self.features.value != "":
                 for r in self.features.value.split("\n"):
-                    features.append(r.replace("- ", ""))
+                    features.append(r.strip().removeprefix("- "))
             modifications = []
             if self.modifications.value != "":
                 for r in self.modifications.value.split("\n"):
-                    modifications.append(r.replace("- ", ""))
+                    modifications.append(r.strip().removeprefix("- "))
             bugfixes = []
             if self.bugfixes.value != "":
                 for r in self.bugfixes.value.split("\n"):
-                    bugfixes.append(r.replace("- ", ""))
+                    bugfixes.append(r.strip().removeprefix("- "))
 
             if "base" in entries:
                 json_update(
